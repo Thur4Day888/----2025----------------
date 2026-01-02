@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>四类眼病AI识别系统</title>
+    <!-- 正确的库引用 -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+        
+        .upload-area {
+            border: 3px dashed #3498db;
+            border-radius: 15px;
+            padding: 60px;
+            margin: 30px 0;
+            cursor: pointer;
+            background: #f8fafc;
+            transition: all 0.3s;
+            position: relative;
+        }
+        
+        .upload-area:hover {
+            background: #e8f4fc;
+            border-color: #2980b9;
+        }
+        
+        #preview {
+            max-width: 400px;
+            max-height: 300px;
+            margin: 20px auto;
+            border-radius: 10px;
+            border: 3px solid #ddd;
+            display: none;
+        }
+        
+        .buttons {
+            margin: 30px 0;
+        }
+        
+        button {
+            padding: 15px 30px;
+            font-size: 18px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px;
+            min-width: 180px;
+        }
+        
+        .analyze-btn {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .analyze-btn:hover {
+            background: #45a049;
+        }
+        
+        .reset-btn {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .reset-btn:hover {
+            background: #5a6268;
+        }
+        
+        #fileInput {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+        
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            text-align: left;
+            display: none;
+        }
+        
+        .result-item {
+            padding: 15px;
+            margin: 10px 0;
+            background: white;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 5px solid;
+        }
+        
+        .normal { border-left-color: #28a745; }
+        .cataract { border-left-color: #ffc107; }
+        .diabetic { border-left-color: #17a2b8; }
+        .glaucoma { border-left-color: #dc3545; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>👁️ 四类眼病AI识别系统</h1>
+        <p>上传眼睛图片，AI识别：正常、白内障、糖尿病视网膜病变、青光眼</p>
+        
+        <!-- 上传区域 -->
+        <div class="upload-area">
+            <div style="font-size: 60px;">📁</div>
+            <div style="font-size: 22px; margin-top: 15px;">点击这里上传眼睛图片</div>
+            <div style="color: #7f8c8d; margin-top: 10px;">支持 JPG、PNG 格式</div>
+            
+            <!-- 隐藏的文件输入 -->
+            <input type="file" id="fileInput" accept="image/*">
+        </div>
+        
+        <!-- 图片预览 -->
+        <div>
+            <img id="preview" alt="预览图片">
+        </div>
+        
+        <!-- 按钮区域 -->
+        <div class="buttons">
+            <button class="analyze-btn" id="analyzeBtn" style="display: none;">🔍 开始AI分析</button>
+            <button class="reset-btn" onclick="resetPage()">🔄 重新选择</button>
+        </div>
+        
+        <!-- 结果区域 -->
+        <div class="results" id="results">
+            <h3>📊 AI分析结果：</h3>
+            <div id="resultItems"></div>
+        </div>
+        
+        <div style="margin-top: 40px; color: #6c757d; font-size: 14px;">
+            <p>中山大学医学院 · 人工智能导论实践课题</p>
+        </div>
+    </div>
+
+    <script>
+        // 🔧 你的模型链接（不要改，就用这个）
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/RA1etanX9/";
+        
+        let model = null;
+        let uploadedImage = null;
+        
+        // 页面加载
+        window.onload = async function() {
+            // 设置事件
+            document.getElementById('fileInput').addEventListener('change', handleImageUpload);
+            document.getElementById('analyzeBtn').addEventListener('click', analyzeImage);
+            
+            // 加载模型
+            await loadModel();
+        };
+        
+        // 加载AI模型
+        async function loadModel() {
+            try {
+                console.log("正在加载模型...");
+                
+                // 测试链接是否能访问
+                const testResponse = await fetch(MODEL_URL + 'model.json');
+                if (!testResponse.ok) {
+                    throw new Error(`无法访问模型 (HTTP ${testResponse.status})`);
+                }
+                
+                // 加载模型
+                const modelURL = MODEL_URL + 'model.json';
+                const metadataURL = MODEL_URL + 'metadata.json';
+                model = await tmImage.load(modelURL, metadataURL);
+                
+                console.log("✅ 模型加载成功！");
+                
+                // 更新界面提示
+                updateStatus("✅ AI模型已加载", "success");
+                
+            } catch (error) {
+                console.error("❌ 模型加载失败:", error);
+                updateStatus("❌ AI模型加载失败", "error");
+                alert("模型加载失败: " + error.message + "\n请检查链接: " + MODEL_URL);
+            }
+        }
+        
+        // 更新状态显示
+        function updateStatus(message, type) {
+            const uploadArea = document.querySelector('.upload-area');
+            const color = type === "success" ? "#28a745" : "#dc3545";
+            
+            uploadArea.innerHTML = `
+                <div style="font-size: 60px;">${type === "success" ? "🤖" : "❌"}</div>
+                <div style="font-size: 22px; margin-top: 15px; color: ${color};">
+                    ${message}
+                </div>
+                <div style="color: #7f8c8d; margin-top: 10px;">
+                    ${type === "success" ? "点击上传眼睛图片开始识别" : "请检查网络和模型链接"}
+                </div>
+                <input type="file" id="fileInput" accept="image/*">
+            `;
+            
+            // 重新绑定事件
+            document.getElementById('fileInput').addEventListener('change', handleImageUpload);
+        }
+        
+        // 处理图片上传
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            // 检查文件类型
+            if (!file.type.match('image.*')) {
+                alert("请选择图片文件（JPG、PNG格式）");
+                return;
+            }
+            
+            // 检查文件大小
+            if (file.size > 5 * 1024 * 1024) {
+                alert("图片太大，请选择小于5MB的图片");
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    // 显示预览
+                    document.getElementById('preview').src = e.target.result;
+                    document.getElementById('preview').style.display = 'block';
+                    document.getElementById('analyzeBtn').style.display = 'inline-block';
+                    
+                    // 保存图片
+                    uploadedImage = img;
+                    
+                    // 隐藏之前的结果
+                    document.getElementById('results').style.display = 'none';
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // 分析图片
+        async function analyzeImage() {
+            if (!uploadedImage) {
+                alert("请先上传图片");
+                return;
+            }
+            
+            if (!model) {
+                alert("AI模型加载失败，请刷新页面重试");
+                return;
+            }
+            
+            // 显示加载中
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const originalText = analyzeBtn.innerHTML;
+            analyzeBtn.innerHTML = '⏳ 分析中...';
+            analyzeBtn.disabled = true;
+            
+            try {
+                // 进行分析
+                const predictions = await model.predict(uploadedImage);
+                
+                // 显示结果
+                displayResults(predictions);
+                
+                // 恢复按钮
+                analyzeBtn.innerHTML = originalText;
+                analyzeBtn.disabled = false;
+                
+            } catch (error) {
+                console.error("分析出错:", error);
+                alert("分析失败: " + error.message);
+                
+                // 恢复按钮
+                analyzeBtn.innerHTML = originalText;
+                analyzeBtn.disabled = false;
+            }
+        }
+        
+        // 显示结果
+        function displayResults(predictions) {
+            const resultItems = document.getElementById('resultItems');
+            resultItems.innerHTML = '';
+            
+            // 排序（概率从高到低）
+            predictions.sort((a, b) => b.probability - a.probability);
+            
+            // 显示每个结果
+            predictions.forEach(pred => {
+                const confidence = (pred.probability * 100).toFixed(1);
+                const className = pred.className;
+                
+                // 确定样式
+                let itemClass = '';
+                if (className.includes('正常') || className.includes('normal') || className.includes('Normal')) {
+                    itemClass = 'normal';
+                } else if (className.includes('白内障') || className.includes('cataract') || className.includes('Cataract')) {
+                    itemClass = 'cataract';
+                } else if (className.includes('糖尿病') || className.includes('diabetic') || className.includes('Diabetic')) {
+                    itemClass = 'diabetic';
+                } else if (className.includes('青光眼') || className.includes('glaucoma') || className.includes('Glaucoma')) {
+                    itemClass = 'glaucoma';
+                } else {
+                    itemClass = 'normal'; // 默认
+                }
+                
+                // 创建结果项
+                const resultDiv = document.createElement('div');
+                resultDiv.className = `result-item ${itemClass}`;
+                resultDiv.innerHTML = `
+                    <span style="font-size: 18px;">${className}</span>
+                    <span style="font-size: 20px; font-weight: bold;">${confidence}%</span>
+                `;
+                
+                resultItems.appendChild(resultDiv);
+            });
+            
+            // 显示结果区域
+            document.getElementById('results').style.display = 'block';
+            
+            // 滚动到结果
+            document.getElementById('results').scrollIntoView({ 
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+        
+        // 重置页面
+        function resetPage() {
+            document.getElementById('preview').style.display = 'none';
+            document.getElementById('preview').src = '';
+            document.getElementById('analyzeBtn').style.display = 'none';
+            document.getElementById('results').style.display = 'none';
+            document.getElementById('fileInput').value = '';
+            uploadedImage = null;
+        }
+    </script>
+</body>
+</html>

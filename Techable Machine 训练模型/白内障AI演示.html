@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>白内障筛查AI模型演示</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            text-align: center;
+            background-color: #f8f9fa;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1 {
+            margin: 0;
+            font-size: 32px;
+        }
+        .subtitle {
+            font-size: 18px;
+            opacity: 0.9;
+            margin-top: 10px;
+        }
+        .buttons {
+            margin: 30px 0;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px 40px;
+            border: none;
+            border-radius: 50px;
+            font-size: 20px;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        button:hover {
+            background-color: #45a049;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.3);
+        }
+        #webcam-container {
+            width: 640px;
+            height: 480px;
+            margin: 20px auto;
+            border: 5px solid #4CAF50;
+            border-radius: 15px;
+            overflow: hidden;
+            background-color: #000;
+            position: relative;
+        }
+        #label-container {
+            font-size: 28px;
+            font-weight: bold;
+            margin: 25px 0;
+            min-height: 60px;
+        }
+        .result-box {
+            padding: 25px;
+            border-radius: 15px;
+            margin: 15px auto;
+            max-width: 500px;
+            font-size: 22px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .normal {
+            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+            color: #155724;
+            border: 3px solid #28a745;
+        }
+        .cataract {
+            background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
+            color: #721c24;
+            border: 3px solid #dc3545;
+        }
+        .instructions {
+            background-color: white;
+            padding: 25px;
+            border-radius: 15px;
+            margin-top: 30px;
+            text-align: left;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            border-left: 5px solid #4CAF50;
+        }
+        .step {
+            display: flex;
+            align-items: center;
+            margin: 15px 0;
+            padding: 10px;
+            background-color: #f8f9fa;
+            border-radius: 10px;
+        }
+        .step-number {
+            background-color: #4CAF50;
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 15px;
+        }
+        .footer {
+            margin-top: 30px;
+            color: #666;
+            font-size: 14px;
+            padding: 15px;
+            border-top: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>👁️ 人工智能白内障筛查系统</h1>
+        <div class="subtitle">中山大学医学5年制 · 人工智能导论实践课题</div>
+    </div>
+    
+    <p style="font-size: 20px; color: #555; margin-bottom: 20px;">
+        请允许访问摄像头，然后点击开始按钮进行实时检测
+    </p>
+    
+    <div class="buttons">
+        <button onclick="startDetection()">🚀 开始实时检测</button>
+        <button onclick="stopDetection()" style="background-color: #ff6b6b;">🛑 停止检测</button>
+    </div>
+    
+    <div id="webcam-container">
+        <div style="color: white; padding: 20px; text-align: center; font-size: 18px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+            等待摄像头启动...
+        </div>
+    </div>
+    
+    <div id="label-container">
+        <div style="color: #666;">👆 点击上方按钮开始检测</div>
+    </div>
+    
+    <div class="instructions">
+        <h3>📋 使用说明</h3>
+        <div class="step">
+            <div class="step-number">1</div>
+            <div>点击"开始实时检测"按钮</div>
+        </div>
+        <div class="step">
+            <div class="step-number">2</div>
+            <div>允许浏览器访问摄像头权限</div>
+        </div>
+        <div class="step">
+            <div class="step-number">3</div>
+            <div>将眼睛对准摄像头（距离约30cm）</div>
+        </div>
+        <div class="step">
+            <div class="step-number">4</div>
+            <div>查看AI实时分析结果</div>
+        </div>
+        <div class="step">
+            <div class="step-number">5</div>
+            <div>点击"停止检测"结束分析</div>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <p>© 2025 中山大学医学院 · AI导论实践课题 · 白内障筛查项目</p>
+        <p>技术支持：Teachable Machine + TensorFlow.js</p>
+    </div>
+
+    <script type="text/javascript">
+        // 🔧 🔧 🔧 这里最重要！要把下面的链接换成你自己的模型链接 🔧 🔧 🔧
+        // 如何获取模型链接：
+        // 1. 回到Teachable Machine网站
+        // 2. 点击右上角"Share"按钮
+        // 3. 复制整个链接
+        // 4. 替换下面引号里的内容
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/3Jce5Sv0z/";
+        // 示例：如果你的链接是 https://teachablemachine.withgoogle.com/models/abc123/
+        // 就改成：const MODEL_URL = "https://teachablemachine.withgoogle.com/models/abc123/";
+        
+        let model = null;
+        let webcam = null;
+        let labelContainer = null;
+        let maxPredictions = null;
+        let isDetecting = false;
+
+        // 加载AI模型
+        async function loadModel() {
+            try {
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+                
+                console.log("正在加载AI模型...");
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                console.log("AI模型加载成功！可以检测" + maxPredictions + "种类别");
+                
+                return true;
+            } catch (error) {
+                console.error("加载模型失败:", error);
+                alert("加载AI模型失败，请检查网络连接和模型链接");
+                return false;
+            }
+        }
+
+        // 初始化摄像头
+        async function setupWebcam() {
+            try {
+                const container = document.getElementById("webcam-container");
+                container.innerHTML = "";
+                
+                // 设置摄像头参数
+                webcam = new tmImage.Webcam(640, 480, true); // 宽度, 高度, 是否翻转
+                await webcam.setup();
+                await webcam.play();
+                
+                container.appendChild(webcam.canvas);
+                console.log("摄像头启动成功");
+                
+                return true;
+            } catch (error) {
+                console.error("摄像头启动失败:", error);
+                alert("摄像头启动失败，请检查摄像头权限");
+                return false;
+            }
+        }
+
+        // 开始检测
+        async function startDetection() {
+            if (isDetecting) {
+                alert("检测已经在进行中");
+                return;
+            }
+            
+            // 1. 加载模型
+            document.getElementById("label-container").innerHTML = 
+                '<div style="color: #4CAF50;">🔄 正在加载AI模型...</div>';
+            
+            if (!model) {
+                const loaded = await loadModel();
+                if (!loaded) return;
+            }
+            
+            // 2. 启动摄像头
+            document.getElementById("label-container").innerHTML = 
+                '<div style="color: #4CAF50;">📷 正在启动摄像头...</div>';
+            
+            const webcamStarted = await setupWebcam();
+            if (!webcamStarted) return;
+            
+            // 3. 准备结果显示区域
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+            
+            // 为每个检测类别创建一个结果显示框
+            for (let i = 0; i < maxPredictions; i++) {
+                const resultDiv = document.createElement("div");
+                resultDiv.className = "result-box";
+                resultDiv.id = "result-" + i;
+                labelContainer.appendChild(resultDiv);
+            }
+            
+            // 4. 开始实时检测循环
+            isDetecting = true;
+            console.log("开始实时检测");
+            
+            // 检测循环
+            async function detectionLoop() {
+                if (!isDetecting) return;
+                
+                await predict();
+                window.requestAnimationFrame(detectionLoop);
+            }
+            
+            detectionLoop();
+        }
+
+        // 停止检测
+        function stopDetection() {
+            if (!isDetecting) {
+                alert("当前没有进行检测");
+                return;
+            }
+            
+            isDetecting = false;
+            
+            if (webcam) {
+                webcam.stop();
+                document.getElementById("webcam-container").innerHTML = 
+                    '<div style="color: white; padding: 20px; text-align: center; font-size: 18px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);">摄像头已关闭</div>';
+            }
+            
+            document.getElementById("label-container").innerHTML = 
+                '<div class="result-box" style="background-color: #f0f0f0; color: #666;">检测已停止</div>';
+            
+            console.log("检测已停止");
+        }
+
+        // 进行预测
+        async function predict() {
+            if (!webcam || !model) return;
+            
+            try {
+                // 更新摄像头画面
+                webcam.update();
+                
+                // 使用AI模型进行预测
+                const predictions = await model.predict(webcam.canvas);
+                
+                // 更新结果显示
+                let highestProbability = 0;
+                let highestIndex = 0;
+                
+                for (let i = 0; i < predictions.length; i++) {
+                    const probability = predictions[i].probability;
+                    const className = predictions[i].className;
+                    const percentage = (probability * 100).toFixed(1);
+                    
+                    // 更新显示
+                    const resultDiv = document.getElementById("result-" + i);
+                    resultDiv.textContent = `${className}: ${percentage}%`;
+                    
+                    // 根据类别设置样式
+                    if (className.includes("白内障") || className.includes("cataract") || 
+                        className.includes("Cataract") || className.includes("病变")) {
+                        resultDiv.className = "result-box cataract";
+                    } else if (className.includes("正常") || className.includes("normal") || 
+                               className.includes("Normal") || className.includes("健康")) {
+                        resultDiv.className = "result-box normal";
+                    } else {
+                        resultDiv.className = "result-box";
+                    }
+                    
+                    // 找到概率最高的类别
+                    if (probability > highestProbability) {
+                        highestProbability = probability;
+                        highestIndex = i;
+                    }
+                }
+                
+                // 高亮显示最可能的类别
+                const highestDiv = document.getElementById("result-" + highestIndex);
+                const currentTransform = highestDiv.style.transform || "";
+                highestDiv.style.transform = currentTransform + " scale(1.05)";
+                
+                // 0.5秒后恢复原样
+                setTimeout(() => {
+                    highestDiv.style.transform = currentTransform;
+                }, 500);
+                
+            } catch (error) {
+                console.error("预测出错:", error);
+            }
+        }
+
+        // 页面加载时预加载模型
+        window.onload = async function() {
+            console.log("页面加载完成，开始预加载AI模型...");
+            // 可以在这里预加载模型，但为了快速显示页面，我们先不加载
+            // 当用户点击"开始检测"时再加载
+        };
+    </script>
+</body>
+</html>
